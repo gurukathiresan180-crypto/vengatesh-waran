@@ -9252,7 +9252,7 @@ html.is-authed #dashboardPage {
     };
   }
 
-  function updateDemandChart(){
+   function updateDemandChart(){
     if(!window.Chart || typeof Chart.getChart !== 'function') return;
 
     var canvas = document.getElementById('pwEnergyChart');
@@ -9264,7 +9264,14 @@ html.is-authed #dashboardPage {
     if(chart !== patchedChart){
       var originalUpdate = chart.update.bind(chart);
       chart.update = function(mode){
-        setChartData(chart, getPoints());
+        var latestPoints = getPoints();
+
+        if(chart.tooltip && typeof chart.tooltip.setActiveElements === 'function'){
+          chart.tooltip.setActiveElements([], {x:0, y:0});
+        }
+
+        setChartData(chart, latestPoints);
+        chart.__tnebDemandSignature = JSON.stringify(latestPoints);
         return originalUpdate(mode);
       };
       patchedChart = chart;
@@ -9272,11 +9279,9 @@ html.is-authed #dashboardPage {
 
     var points = getPoints();
     var signature = JSON.stringify(points);
-    setChartData(chart, points);
 
     if(chart.__tnebDemandSignature !== signature){
-      chart.__tnebDemandSignature = signature;
-      chart.update();
+      chart.update('none');
     }
   }
 
