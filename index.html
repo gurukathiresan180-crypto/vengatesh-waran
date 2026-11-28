@@ -1899,7 +1899,7 @@ console.log('Supabase Auth:', supabaseClient.auth);
 // All reading dates and "updated at"/login timestamps use Asia/Kolkata
 // (IST), regardless of the browser's own timezone.
 // Reading dates may be today or earlier only (Asia/Kolkata); never in the future.
-var FUTURE_DATE_MSG = "Future dates are not allowed. Please select today's date or a previous date.";
+var FUTURE_DATE_MSG = "Reading entries can only be saved for today's date. Report filters may use today or a past date.";
 function isFutureDate(iso){ return !!iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) && iso > istDateStr(); }
 function istDateStr(d){
   d = d || new Date();
@@ -2819,8 +2819,15 @@ function runDashboard(){
      future days, and a typed future date is rejected with an error and reset.
      Layer 2 (save logic): the save handlers re-check the chosen date and refuse to
      store anything dated in the future, even if the box's max attribute was removed. */
-  var DATE_FIELD_IDS = ['p3QuickDate','mainLtQuickDate','upsQuickDate','dieselQuickDate','dgQuickDate','logFrom','logTo'];
-  function refreshDateMax(el){ el.max = istDateStr(); }
+  var TODAY_ONLY_ENTRY_IDS = ['p3QuickDate','mainLtQuickDate','upsQuickDate','dieselQuickDate','dgQuickDate'];
+var DATE_FIELD_IDS = TODAY_ONLY_ENTRY_IDS.concat(['logFrom','logTo']);
+function isEntryDateField(el){ return TODAY_ONLY_ENTRY_IDS.indexOf(el.id) !== -1; }
+function refreshDateMax(el){
+  var today = istDateStr();
+  el.max = today;
+  if(isEntryDateField(el)){ el.min = today; }
+  else { el.removeAttribute('min'); }
+}
   function dateErrEl(el){
     var id = el.id + 'Err', e = document.getElementById(id);
     if(!e){
@@ -2837,12 +2844,19 @@ function runDashboard(){
   function markFutureRejected(el){ el._futureAt = Date.now(); showDateError(el); }
   function hideDateErrorUnlessJustRejected(el){ if(!el._futureAt || Date.now() - el._futureAt > 600){ hideDateError(el); } }
   // Returns true when the box holds an allowed date (or is empty); shows the error otherwise.
-  function validateEntryDate(el){
-    refreshDateMax(el);
-    if(isFutureDate(el.value)){ showDateError(el); el.focus(); return false; }
-    hideDateError(el);
-    return true;
+function validateEntryDate(el){
+  var today = istDateStr();
+  refreshDateMax(el);
+  if(!el.value){ el.value = today; }
+  if(el.value !== today){
+    showDateError(el);
+    el.value = today;
+    el.focus();
+    return false;
   }
+  hideDateError(el);
+  return true;
+}
   // Value for a filter box: a future date is rejected and cleared.
   function filterDateValue(el){
     refreshDateMax(el);
@@ -2856,13 +2870,16 @@ function runDashboard(){
       if(!el) return;
       refreshDateMax(el);
       ['focus','click','mousedown'].forEach(function(ev){ el.addEventListener(ev, function(){ refreshDateMax(el); }); });
-      ['input','change'].forEach(function(ev){
+            ['input','change'].forEach(function(ev){
         el.addEventListener(ev, function(){
           refreshDateMax(el);
-          if(isFutureDate(el.value)){
+          var today = istDateStr();
+          if(isFutureDate(el.value) || (isEntryDateField(el) && el.value && el.value !== today)){
             markFutureRejected(el);
-            el.value = /^log/.test(id) ? '' : istDateStr();   // entry boxes fall back to today, filters are cleared
-          } else { hideDateErrorUnlessJustRejected(el); }
+            el.value = isEntryDateField(el) ? today : '';
+          } else {
+            hideDateErrorUnlessJustRejected(el);
+          }
         });
       });
     });
@@ -2870,10 +2887,12 @@ function runDashboard(){
     setInterval(function(){ DATE_FIELD_IDS.forEach(function(id){ var el = document.getElementById(id); if(el){ refreshDateMax(el); } }); }, 60000);
   }
   // Last check before anything is written to storage.
-  function saveReadings(roomId, date){
-    if(isFutureDate(date)){ throw new Error(FUTURE_DATE_MSG); }
-    saveRoom(roomId);
+ function saveReadings(roomId, date){
+  if(date !== istDateStr()){
+    throw new Error("Readings can only be saved for today's date.");
   }
+  saveRoom(roomId);
+}
   function escapeHtml(s){
     return String(s).replace(/[&<>"']/g, function(c){
       return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
