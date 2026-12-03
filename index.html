@@ -1180,6 +1180,8 @@ console.log('Supabase Auth:', supabaseClient.auth);
             <button type="button" class="log-btn" id="logModeSummary">Meter summary</button>
           </div>
           <span class="log-spacer"></span>
+          <button type="button" class="log-btn" id="logImportHistory" style="display:none;">Import November readings</button>
+           <input type="file" id="logImportHistoryFile" accept=".csv,text/csv" style="display:none;">
           <button type="button" class="log-btn" id="logExportCsv">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
             Export CSV
@@ -5693,6 +5695,188 @@ function logRecordRow(rec){
     else { logState.sort = { key:key, dir:(key === 'date' || key === 'time' ? 'desc' : 'asc') }; }
     logRefresh(true);
   });
+    (function wireNovemberImport(){
+    var importButton = document.getElementById('logImportHistory');
+    var importFile = document.getElementById('logImportHistoryFile');
+    if(!importButton || !importFile) return;
+
+    importButton.style.display = isAdmin() ? 'inline-flex' : 'none';
+
+    importButton.addEventListener('click', function(){
+      if(!isAdmin()) return;
+      importFile.value = '';
+      importFile.click();
+    });
+
+    importFile.addEventListener('change', async function(){
+      if(!isAdmin()) return;
+      var file = importFile.files && importFile.files[0];
+      if(!file) return;
+
+      try {
+        var text = (await file.text()).replace(/^\uFEFF/, '');
+        var lines = text.split(/\r?\n/).filter(function(line){
+          return line.trim() !== '';
+        });
+        var expectedHeader = 'date,roomId,equipment,reading,shift,updatedAt';
+
+        if(!lines.length || lines[0].trim() !== expectedHeader){
+          throw new Error('இந்த import CSV வடிவம் சரியில்லை.');
+        }
+
+        var records = [];
+        var fileKeys = new Set();
+
+        lines.slice(1).forEach(function(line, index){
+          var cells = line.split(',').map(function(value){ return value.trim(); });
+          if(cells.length !== 6){
+            throw new Error('CSV row ' + (index + 2) + ' இல் columns சரியில்லை.');
+          }
+
+          var date = cells[0];
+          var roomId = cells[1];
+          var equipment = cells[2];
+          var reading = Number(cells[3]);
+          var shift = cells[4];
+          var updatedAt = cells[5];
+
+          if(!/^2026-11-(0[1-9]|[12][0-9]|30)$/.test(date)){
+            throw new Error('நவம்பர் 2026 தேதிகள் மட்டுமே அனுமதி.');
+          }
+          if(roomId !== 'main-lt' && roomId !== 'p3-sub-lt'){
+            throw new Error('CSV-ல் தெரியாத reading section உள்ளது.');
+          }
+          if(shift !== 'C' || updatedAt !== date + ' 22:00:00 IST'){
+            throw new Error('Shift C / 22:00 நேரத் தகவல் CSV-ல் சரியில்லை.');
+          }
+          if(!Number.isFinite(reading) || reading < 0){
+            throw new Error('CSV-ல் தவறான meter value உள்ளது.');
+          }
+
+          var allowedFields = (FIELD_DEFS[roomId] || []).map(function(field){
+            return field.key;
+          });
+          if(allowedFields.indexOf(equipment) === -1){
+            throw new Error('அறியப்படாத meter field: ' + equipment);
+          }
+
+          var key = [date, roomId, equipment, shift].join('|');
+          if(fileKeys.has(key)){
+            throw new Error('CSV-ல் duplicate meter row உள்ளது: ' + equipment + ' / ' + date);
+          }
+          fileKeys.add(key);
+          records.push({
+            date: date,
+            roomId: roomId,
+            equipment: equipment,
+            reading: reading,
+            shift: shift,
+            updatedAt: updatedAt
+          });
+        });
+
+        if(records.length !== 900){
+          throw new Error('900 rows எதிர்பார்த்தேன்; CSV-ல் ' + records.length + ' rows உள்ளன.');
+        }
+
+        meterCloudReadingsPromise = null;
+        var cloudRows = await fetchMeterReadingsFromCloud();
+        if(!Array.isArray(cloudRows)){
+          throw new Error('Cloud readings ஏற்றப்படவில்லை.');
+        }
+
+        var roomIds = ['main-lt','p3-sub-lt'];
+        roomIds.forEach(function(roomId){
+          dataByRoom[roomId] = cloudRows.filter(function(row){
+            return row.roomId === roomId;
+          });
+        });
+
+        var existingKeys = new Set();
+        roomIds.forEach(function(roomId){
+          (dataByRoom[roomId] || []).forEach(function(row){
+            existingKeys.add([row.date, roomId, row.equipment, row.shift || ''].join('|'));
+          });
+        });
+
+        var pending = {'main-lt':[], 'p3-sub-lt':[]};
+        var skipped = 0;
+        records.forEach(function(row){
+          var key = [row.date, row.roomId, row.equipment, row.shift].join('|');
+          if(existingKeys.has(key)){
+            skipped++;
+            return;
+          }
+          existingKeys.add(key);
+          pending[row.roomId].push(row);
+        });
+
+        var newTotal = pending['main-lt'].length + pending['p3-sub-lt'].length;
+        if(!newTotal){
+          alert('புதிய பதிவுகள் இல்லை. ஏற்கெனவே உள்ள பதிவுகள் மாற்றப்படவில்லை.');
+          render();
+          return;
+        }
+
+        if(!confirm(
+          'புதிய பதிவுகள்: ' + newTotal +
+          '\\nஏற்கெனவே உள்ளதால் தவிர்க்கப்படுபவை: ' + skipped +
+          '\\n\\nபுதிய பதிவுகளை மட்டும் Supabase-ல் சேர்க்கலாமா?'
+        )){
+          return;
+        }
+
+        var savedCount = 0;
+        for(var i = 0; i < roomIds.length; i++){
+          var roomId = roomIds[i];
+          var additions = pending[roomId];
+          if(!additions.length) continue;
+
+          var originalRows = (dataByRoom[roomId] || []).slice();
+          dataByRoom[roomId] = originalRows.concat(additions.map(function(row){
+            return {
+              id: uid(),
+              equipment: row.equipment,
+              date: row.date,
+              reading: row.reading,
+              shift: row.shift,
+              note: '',
+              updatedAt: row.updatedAt
+            };
+          }));
+
+          var saved = await saveRoom(roomId);
+          if(!saved){
+            dataByRoom[roomId] = originalRows;
+            var roomInfo = ROOMS.filter(function(room){ return room.id === roomId; })[0];
+            if(roomInfo){
+              try {
+                localStorage.setItem(roomInfo.key, JSON.stringify(originalRows));
+              } catch(ignore) {}
+            }
+            render();
+            alert(
+              'Cloud save ' + roomId + ' பகுதியில் தோல்வியடைந்தது. ' +
+              'முன்னதாக சேமித்த section இருந்தால் அது அப்படியே இருக்கும். ' +
+              'Total Log-ல் பதிவுகளைச் சரிபார்க்கவும்.'
+            );
+            return;
+          }
+          savedCount += additions.length;
+        }
+
+        render();
+        alert(
+          'Import முடிந்தது. புதிய பதிவுகள்: ' + savedCount +
+          '. ஏற்கெனவே இருந்ததால் தவிர்க்கப்பட்டவை: ' + skipped + '.'
+        );
+      } catch(error){
+        alert('Import செய்யப்படவில்லை: ' + error.message);
+      } finally {
+        importFile.value = '';
+      }
+    });
+  })();
   document.getElementById('logExportCsv').addEventListener('click', exportTotalLogCsv);
   document.getElementById('logExportXlsx').addEventListener('click', exportTotalLogXlsx);
   document.getElementById('logPrint').addEventListener('click', printTotalLog);
