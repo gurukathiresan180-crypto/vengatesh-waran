@@ -2968,11 +2968,8 @@ function runDashboard(){
 
     saveRoom(roomId);
   }
-    // keep the limit correct if the page stays open past midnight
-    setInterval(function(){ DATE_FIELD_IDS.forEach(function(id){ var el = document.getElementById(id); if(el){ refreshDateMax(el); } }); }, 60000);
-  }
+  
   // Last check before anything is written to storage.
- if(isFutureDate(el.value) || (isEntryDateField(el) && el.value && el.value < yesterdayIstDateStr())){
   function escapeHtml(s){
     return String(s).replace(/[&<>"']/g, function(c){
       return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
