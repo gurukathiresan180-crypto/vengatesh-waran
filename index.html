@@ -1901,7 +1901,7 @@ console.log('Supabase Auth:', supabaseClient.auth);
 // All reading dates and "updated at"/login timestamps use Asia/Kolkata
 // (IST), regardless of the browser's own timezone.
 // Reading dates may be today or earlier only (Asia/Kolkata); never in the future.
-var FUTURE_DATE_MSG = "Reading entries can only be saved for today's date. Report filters may use today or a past date.";
+var FUTURE_DATE_MSG = "Readings can only be entered for yesterday or today. Future dates are not allowed. Report filters can use past dates.";
 function isFutureDate(iso){ return !!iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) && iso > istDateStr(); }
 function istDateStr(d){
   d = d || new Date();
@@ -2816,85 +2816,163 @@ function runDashboard(){
 
   function uid(){ return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 
-  /* ---- Date rules: today or earlier only ---------------------------------------
-     Layer 1 (UI): every date box gets max = today (IST), so the calendar greys out
-     future days, and a typed future date is rejected with an error and reset.
-     Layer 2 (save logic): the save handlers re-check the chosen date and refuse to
-     store anything dated in the future, even if the box's max attribute was removed. */
-  var TODAY_ONLY_ENTRY_IDS = ['p3QuickDate','mainLtQuickDate','upsQuickDate','dieselQuickDate','dgQuickDate'];
-var DATE_FIELD_IDS = TODAY_ONLY_ENTRY_IDS.concat(['logFrom','logTo']);
-function isEntryDateField(el){ return TODAY_ONLY_ENTRY_IDS.indexOf(el.id) !== -1; }
-function refreshDateMax(el){
-  var today = istDateStr();
-  el.max = today;
-  if(isEntryDateField(el)){ el.min = today; }
-  else { el.removeAttribute('min'); }
-}
+  /* ---- Reading dates: yesterday or today only ------------------------ */
+  var TODAY_ONLY_ENTRY_IDS = [
+    'p3QuickDate',
+    'mainLtQuickDate',
+    'upsQuickDate',
+    'dieselQuickDate',
+    'dgQuickDate'
+  ];
+
+  var DATE_FIELD_IDS = TODAY_ONLY_ENTRY_IDS.concat(['logFrom', 'logTo']);
+
+  function isEntryDateField(el){
+    return TODAY_ONLY_ENTRY_IDS.indexOf(el.id) !== -1;
+  }
+
+  function yesterdayIstDateStr(){
+    var d = new Date(istDateStr() + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function refreshDateMax(el){
+    el.max = istDateStr();
+
+    if(isEntryDateField(el)){
+      el.min = yesterdayIstDateStr();
+    } else {
+      el.removeAttribute('min');
+    }
+  }
+
   function dateErrEl(el){
-    var id = el.id + 'Err', e = document.getElementById(id);
+    var id = el.id + 'Err';
+    var e = document.getElementById(id);
+
     if(!e){
       e = document.createElement('div');
-      e.id = id; e.className = 'err'; e.setAttribute('role', 'alert'); e.textContent = FUTURE_DATE_MSG;
-      (el.closest('.qe-date-row') || el.parentElement).insertAdjacentElement('afterend', e);
+      e.id = id;
+      e.className = 'err';
+      e.setAttribute('role', 'alert');
+      e.textContent = FUTURE_DATE_MSG;
+      (el.closest('.qe-date-row') || el.parentElement)
+        .insertAdjacentElement('afterend', e);
     }
+
     return e;
   }
-  function showDateError(el){ dateErrEl(el).style.display = 'block'; }
-  function hideDateError(el){ var e = document.getElementById(el.id + 'Err'); if(e){ e.style.display = 'none'; } }
-  // After a future date is rejected the box is reset, which fires one more change
-  // event with a valid value; keep the message on screen until the user picks a date.
-  function markFutureRejected(el){ el._futureAt = Date.now(); showDateError(el); }
-  function hideDateErrorUnlessJustRejected(el){ if(!el._futureAt || Date.now() - el._futureAt > 600){ hideDateError(el); } }
-  // Returns true when the box holds an allowed date (or is empty); shows the error otherwise.
-function validateEntryDate(el){
-  var today = istDateStr();
-  refreshDateMax(el);
-  if(!el.value){ el.value = today; }
-  if(el.value !== today){
-    showDateError(el);
-    el.value = today;
-    el.focus();
-    return false;
+
+  function showDateError(el){
+    dateErrEl(el).style.display = 'block';
   }
-  hideDateError(el);
-  return true;
-}
-  // Value for a filter box: a future date is rejected and cleared.
+
+  function hideDateError(el){
+    var e = document.getElementById(el.id + 'Err');
+    if(e) e.style.display = 'none';
+  }
+
+  function markFutureRejected(el){
+    el._futureAt = Date.now();
+    showDateError(el);
+  }
+
+  function hideDateErrorUnlessJustRejected(el){
+    if(!el._futureAt || Date.now() - el._futureAt > 600){
+      hideDateError(el);
+    }
+  }
+
+  function validateEntryDate(el){
+    var today = istDateStr();
+    var yesterday = yesterdayIstDateStr();
+
+    refreshDateMax(el);
+
+    if(!el.value){
+      el.value = today;
+    }
+
+    if(el.value < yesterday || el.value > today){
+      showDateError(el);
+      el.value = today;
+      el.focus();
+      return false;
+    }
+
+    hideDateError(el);
+    return true;
+  }
+
   function filterDateValue(el){
     refreshDateMax(el);
-    if(isFutureDate(el.value)){ markFutureRejected(el); el.value = ''; return ''; }
+
+    if(isFutureDate(el.value)){
+      markFutureRejected(el);
+      el.value = '';
+      return '';
+    }
+
     hideDateErrorUnlessJustRejected(el);
     return el.value;
   }
+
   function initDateGuards(){
     DATE_FIELD_IDS.forEach(function(id){
       var el = document.getElementById(id);
       if(!el) return;
+
       refreshDateMax(el);
-      ['focus','click','mousedown'].forEach(function(ev){ el.addEventListener(ev, function(){ refreshDateMax(el); }); });
-            ['input','change'].forEach(function(ev){
+
+      ['focus', 'click', 'mousedown'].forEach(function(ev){
         el.addEventListener(ev, function(){
           refreshDateMax(el);
-          var today = istDateStr();
-          if(isFutureDate(el.value) || (isEntryDateField(el) && el.value && el.value !== today)){
+        });
+      });
+
+      ['input', 'change'].forEach(function(ev){
+        el.addEventListener(ev, function(){
+          refreshDateMax(el);
+
+          var value = el.value;
+          var tooOldEntryDate =
+            isEntryDateField(el) &&
+            value &&
+            value < yesterdayIstDateStr();
+
+          if(isFutureDate(value) || tooOldEntryDate){
             markFutureRejected(el);
-            el.value = isEntryDateField(el) ? today : '';
+            el.value = isEntryDateField(el) ? istDateStr() : '';
           } else {
             hideDateErrorUnlessJustRejected(el);
           }
         });
       });
     });
+
+    setInterval(function(){
+      DATE_FIELD_IDS.forEach(function(id){
+        var el = document.getElementById(id);
+        if(el) refreshDateMax(el);
+      });
+    }, 60000);
+  }
+
+  function saveReadings(roomId, date){
+    if(date < yesterdayIstDateStr() || date > istDateStr()){
+      throw new Error(
+        "Readings can only be saved for yesterday or today's date."
+      );
+    }
+
+    saveRoom(roomId);
+  }
     // keep the limit correct if the page stays open past midnight
     setInterval(function(){ DATE_FIELD_IDS.forEach(function(id){ var el = document.getElementById(id); if(el){ refreshDateMax(el); } }); }, 60000);
   }
   // Last check before anything is written to storage.
- function saveReadings(roomId, date){
-  if(date !== istDateStr()){
-    throw new Error("Readings can only be saved for today's date.");
-  }
-  saveRoom(roomId);
-}
+ if(isFutureDate(el.value) || (isEntryDateField(el) && el.value && el.value < yesterdayIstDateStr())){
   function escapeHtml(s){
     return String(s).replace(/[&<>"']/g, function(c){
       return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
