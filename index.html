@@ -9183,10 +9183,11 @@ html.is-authed #dashboardPage {
     var y = chart.options.scales.y;
     y.min = 0;
     delete y.max;
+    delete y.ticks.stepSize;
+    y.ticks.maxTicksLimit = 6;
     y.ticks.callback = function(value){
-      return Number(value).toLocaleString() + ' kWh';
-    };
-
+    return Number(value).toLocaleString() + ' kWh';
+};
     chart.options.plugins.tooltip.callbacks.title = function(points){
       return points.length ? (labels[Math.round(points[0].parsed.x)] || '') : '';
     };
