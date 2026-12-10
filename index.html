@@ -9154,81 +9154,83 @@ html.is-authed #dashboardPage {
 }
 </style>
 <!-- GLASSY SIDEBAR V10 END -->
-<!-- GLASSY SIDEBAR LOGIN EXPAND START -->
+<!-- LOGIN SKELETON TRANSITION START -->
 <style>
-@keyframes emdV10SidebarExpand {
-  0%, 18% {
-    width: 92px;
-    padding-left: 8px;
-    padding-right: 8px;
-  }
-  100% {
-    width: 256px;
-    padding-left: 16px;
-    padding-right: 16px;
-  }
+@keyframes emdSkeletonFade {
+  to { opacity: 0; visibility: hidden; }
 }
 
-@keyframes emdV10ContentShift {
-  0%, 18% { margin-left: 92px; }
-  100% { margin-left: 256px; }
-}
-
-@keyframes emdV10TextReveal {
-  0%, 35% { opacity: 0; }
-  100% { opacity: 1; }
-}
-
-@keyframes emdV10ProfileExpand {
-  0%, 18% {
-    padding: 8px;
-    gap: 0;
-  }
-  100% {
-    padding: 12px;
-    gap: 12px;
-  }
+@keyframes emdSkeletonShimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
 }
 
 @media (min-width: 761px) {
-  html.is-authed #dashboardPage .side-nav {
-    overflow-x: hidden;
-    animation: emdV10SidebarExpand 1.25s cubic-bezier(.2, .8, .2, 1) .75s both !important;
+  html.is-authed #dashboardPage::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    pointer-events: none;
+    background-color: #F4F8FB;
+    background-image:
+      linear-gradient(#DCE7EE, #DCE7EE),
+      linear-gradient(#FFFFFF, #FFFFFF),
+      linear-gradient(#FFFFFF, #FFFFFF),
+      linear-gradient(#FFFFFF, #FFFFFF),
+      linear-gradient(#FFFFFF, #FFFFFF),
+      linear-gradient(#DCE7EE, #DCE7EE),
+      linear-gradient(#DCE7EE, #DCE7EE),
+      linear-gradient(#FFFFFF, #FFFFFF);
+    background-repeat: no-repeat;
+    background-size:
+      calc(100% - 290px) 58px,
+      calc((100% - 330px) / 4) 92px,
+      calc((100% - 330px) / 4) 92px,
+      calc((100% - 330px) / 4) 92px,
+      calc((100% - 330px) / 4) 92px,
+      calc(100% - 290px) 14px,
+      calc(100% - 290px) 14px,
+      calc(100% - 290px) 300px;
+    background-position:
+      272px 22px,
+      272px 100px,
+      calc(272px + (100% - 330px) / 4 + 10px) 100px,
+      calc(272px + (100% - 330px) / 2 + 10px) 100px,
+      calc(272px + 3 * (100% - 330px) / 4 + 10px) 100px,
+      272px 220px,
+      272px 250px,
+      272px 280px;
+    animation: emdSkeletonFade .45s ease 1.1s forwards;
   }
 
-  html.is-authed #dashboardPage .main-content {
-    animation: emdV10ContentShift 1.25s cubic-bezier(.2, .8, .2, 1) .75s both !important;
-  }
-
-  html.is-authed #dashboardPage .side-nav .profile-card {
-    animation: emdV10ProfileExpand 1.25s ease-out .75s both !important;
-  }
-
-  html.is-authed #dashboardPage .side-nav-brand span,
-  html.is-authed #dashboardPage .side-nav .profile-info,
-  html.is-authed #dashboardPage .side-nav-label,
-  html.is-authed #dashboardPage .side-nav .roomtab .rt-text,
-  html.is-authed #dashboardPage .side-nav .nav-child-btn,
-  html.is-authed #dashboardPage .side-nav-bottom span {
-    animation: emdV10TextReveal 1.25s ease-out .75s both !important;
+  html.is-authed #dashboardPage::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    pointer-events: none;
+    background: linear-gradient(
+      105deg,
+      transparent 35%,
+      rgba(255, 255, 255, .65) 50%,
+      transparent 65%
+    );
+    animation:
+      emdSkeletonShimmer .9s ease-in-out infinite,
+      emdSkeletonFade .45s ease 1.1s forwards;
   }
 }
 
-@media (min-width: 761px) and (prefers-reduced-motion: reduce) {
-  html.is-authed #dashboardPage .side-nav,
-  html.is-authed #dashboardPage .main-content,
-  html.is-authed #dashboardPage .side-nav .profile-card,
-  html.is-authed #dashboardPage .side-nav-brand span,
-  html.is-authed #dashboardPage .side-nav .profile-info,
-  html.is-authed #dashboardPage .side-nav-label,
-  html.is-authed #dashboardPage .side-nav .roomtab .rt-text,
-  html.is-authed #dashboardPage .side-nav .nav-child-btn,
-  html.is-authed #dashboardPage .side-nav-bottom span {
+@media (prefers-reduced-motion: reduce) {
+  html.is-authed #dashboardPage::before,
+  html.is-authed #dashboardPage::after {
     animation: none !important;
+    display: none !important;
   }
 }
 </style>
-<!-- GLASSY SIDEBAR LOGIN EXPAND END -->
+<!-- LOGIN SKELETON TRANSITION END -->
 <!-- SAVED READINGS ENERGY MONITOR START -->
 <script>
 (function(){
