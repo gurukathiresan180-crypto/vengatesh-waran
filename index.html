@@ -6000,7 +6000,7 @@ if(!records.length){
           pending[row.roomId].push(row);
         });
 
-        var newTotal = pending['main-lt'].length + pending['p3-sub-lt'].length;
+       var newTotal = pending['main-lt'].length + pending['p3-sub-lt'].length + pending['ups-reading'].length;
         if(!newTotal){
           alert('புதிய பதிவுகள் இல்லை. ஏற்கெனவே உள்ள பதிவுகள் மாற்றப்படவில்லை.');
           render();
