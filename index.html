@@ -5788,8 +5788,7 @@ function logRecordRow(rec){
       var file = importFile.files && importFile.files[0];
       if(!file) return;
 
-      try {
-if(!window.XLSX){
+      try {if(!window.XLSX){
   throw new Error('Excel வாசிப்பு வசதி ஏற்றப்படவில்லை. பக்கத்தை refresh செய்து முயற்சிக்கவும்.');
 }
 
@@ -5797,7 +5796,7 @@ var workbook = XLSX.read(await file.arrayBuffer(), {
   type: 'array',
   cellDates: true
 });
-var sheet = workbook.Sheets[workbook.SheetNames[0]];
+var sheet = workbook.Sheets['Meter Readings'] || workbook.Sheets[workbook.SheetNames[0]];
 if(!sheet){
   throw new Error('Excel கோப்பில் worksheet இல்லை.');
 }
@@ -5814,158 +5813,159 @@ function normalizeHeader(value){
     .replace(/[^A-Z0-9]/g, '');
 }
 
-var headerRowIndex = -1;
-var dateColumnIndex = -1;
-var meterColumns = [];
-
-for(var r = 0; r < Math.min(rows.length, 12); r++){
-  var rowHeaders = rows[r] || [];
-  var foundDateColumn = -1;
-  var foundMeterColumns = [];
-
-  for(var c = 0; c < rowHeaders.length; c++){
-    var header = normalizeHeader(rowHeaders[c]);
-
-    if(header === 'DATE' || header === 'DATETIME' || header === 'READINGDATE'){
-      foundDateColumn = c;
-      continue;
-    }
-
-    var match = null;
-    Object.keys(FIELD_DEFS).some(function(roomId){
-      return (FIELD_DEFS[roomId] || []).some(function(field){
-        if(normalizeHeader(field.key) === header ||
-           normalizeHeader(field.label) === header){
-          match = { roomId: roomId, equipment: field.key };
-          return true;
-        }
-        return false;
-      });
-    });
-
-    var aliases = {
-      'LSBUT': ['main-lt', 'EXTERNAL LIGHTING PANEL (LSSB)'],
-      'PSSBUT': ['main-lt', 'EXTERNAL POWER PANEL (PSSB)'],
-      'EMERGENCYPANEL': ['main-lt', 'EMERGENCY PANNEL'],
-      'RAWPOWERPANEL4': ['p3-sub-lt', 'RAW POWER PANNEL 4'],
-      'VRCPANELPHASEI': ['p3-sub-lt', 'VRC PANEL PHASE 1'],
-      'VRCPANELPHASEII': ['p3-sub-lt', 'VRC PANEL PHASE 2'],
-      'CONVEYORPANELPHASEI': ['p3-sub-lt', 'CONVEYOR PANEL PHASE 1'],
-      'CONVEYORPANELPHASEII': ['p3-sub-lt', 'CONVEYOR PANEL PHASE 2'],
-      'UPSINPUTPANELSOURCE1': ['p3-sub-lt', 'UPS SOURCE 1'],
-      'UTILITYDBPANEL1PHASEII': ['p3-sub-lt', 'UTILITY DB PANEL PHASE 2']
-    };
-
-    if(!match && aliases[header]){
-      match = {
-        roomId: aliases[header][0],
-        equipment: aliases[header][1]
-      };
-    }
-
-    if(match){
-      foundMeterColumns.push({
-        index: c,
-        roomId: match.roomId,
-        equipment: match.equipment
-      });
-    }
-  }
-
-  if(foundDateColumn !== -1 && foundMeterColumns.length){
-    headerRowIndex = r;
-    dateColumnIndex = foundDateColumn;
-    meterColumns = foundMeterColumns;
-    break;
-  }
-}
-
-if(headerRowIndex === -1){
-  throw new Error('Date/Time மற்றும் meter பெயர்கள் உள்ள header row கிடைக்கவில்லை.');
-}
-
 function excelDateToIso(value){
   if(value instanceof Date && !isNaN(value.getTime())){
-    return value.getFullYear() + '-' +
-      String(value.getMonth() + 1).padStart(2, '0') + '-' +
-      String(value.getDate()).padStart(2, '0');
-  }
-
-  if(typeof value === 'number'){
-    var parts = XLSX.SSF.parse_date_code(value);
-    if(parts){
-      return parts.y + '-' +
-        String(parts.m).padStart(2, '0') + '-' +
-        String(parts.d).padStart(2, '0');
-    }
+    return value.getUTCFullYear() + '-' +
+      String(value.getUTCMonth() + 1).padStart(2, '0') + '-' +
+      String(value.getUTCDate()).padStart(2, '0');
   }
 
   var textValue = String(value == null ? '' : value).trim();
-  var dateMatch = textValue.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
-
-  if(dateMatch){
-    return dateMatch[3] + '-' +
-      String(dateMatch[2]).padStart(2, '0') + '-' +
-      String(dateMatch[1]).padStart(2, '0');
+  var match = textValue.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if(match){
+    return match[3] + '-' +
+      String(match[2]).padStart(2, '0') + '-' +
+      String(match[1]).padStart(2, '0');
   }
 
-  dateMatch = textValue.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if(dateMatch){
-    return dateMatch[1] + '-' +
-      String(dateMatch[2]).padStart(2, '0') + '-' +
-      String(dateMatch[3]).padStart(2, '0');
+  match = textValue.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if(match){
+    return match[1] + '-' +
+      String(match[2]).padStart(2, '0') + '-' +
+      String(match[3]).padStart(2, '0');
   }
 
   return '';
 }
 
+var meterMap = {
+  'TRANSFORMER1': ['main-lt', 'TRF 1'],
+  'TRANSFORMER2': ['main-lt', 'TRF 2'],
+  'LTPANELSOURCE1': ['main-lt', 'SUB MAIN LT SOURCE 1'],
+  'LTPANELSOURCE2': ['main-lt', 'SUB MAIN LT SOURCE 2'],
+  'SUBMAINLTSOURCE1': ['main-lt', 'SUB MAIN LT SOURCE 1'],
+  'SUBMAINLTSOURCE2': ['main-lt', 'SUB MAIN LT SOURCE 2'],
+  'AHF1': ['main-lt', 'AHF 1'],
+  'AHF2': ['main-lt', 'AHF 2'],
+  'EMERGENCYPANEL': ['main-lt', 'EMERGENCY PANNEL'],
+  'EXTERNALPOWERPANELPSSB': ['main-lt', 'EXTERNAL POWER PANEL (PSSB)'],
+  'EXTERNALLIGHTINGPANELLSSB': ['main-lt', 'EXTERNAL LIGHTING PANEL (LSSB)'],
+  'CHILLER1': ['main-lt', 'CHILLER 1'],
+  'CHILLER2': ['main-lt', 'CHILLER 2'],
+  'CHILLER3': ['main-lt', 'CHILLER 3'],
+  'CHILLER4': ['main-lt', 'CHILLER 4'],
+  'CHILLERPUMPPANEL': ['main-lt', 'CHILLER PUMP PANEL'],
+
+  'UPSIPPANEL1': ['ups-reading', 'UPS INPUT 1'],
+  'UPSIPPANEL2': ['ups-reading', 'UPS INPUT 2'],
+  'UPSOPPANEL1': ['ups-reading', 'UPS OUTPUT 1'],
+  'UPSOPPANEL2': ['ups-reading', 'UPS OUTPUT 2'],
+  'UPSPANELSOURCE1': ['p3-sub-lt', 'UPS SOURCE 1'],
+
+  'AHU4': ['p3-sub-lt', 'AHU PANEL 4'],
+  'AHU5': ['p3-sub-lt', 'AHU PANEL 5'],
+  'MAINAHUPANEL': ['p3-sub-lt', 'MAIN AHU PANEL'],
+  'SUBMAINLTPANEL1': ['p3-sub-lt', 'SUB LT SOURCE 1'],
+  'SUBMAINLTPANEL2': ['p3-sub-lt', 'SUB LT SOURCE 2'],
+  'RAWPOWERPANEL1': ['p3-sub-lt', 'RAW POWER PANEL 1'],
+  'RAWPOWERPANEL2': ['p3-sub-lt', 'RAW POWER PANEL 2'],
+  'RAWPOWERPANEL3': ['p3-sub-lt', 'RAW POWER PANEL 3'],
+  'RAWPOWERPANEL4': ['p3-sub-lt', 'RAW POWER PANNEL 4'],
+  'EMERGENCYLIGHTINGPANEL': ['p3-sub-lt', 'EMERGENCY LIGHTING PANEL'],
+  'LIGHTINGPANEL1': ['p3-sub-lt', 'LIGHTING PANEL 1'],
+  'LIGHTINGPANEL2': ['p3-sub-lt', 'LIGHTING PANEL 2'],
+  'LIGHTINGPANEL3': ['p3-sub-lt', 'LIGHTING PANEL 3'],
+  'LIGHTINGPANEL4': ['p3-sub-lt', 'LIGHTING PANEL 4'],
+  'VRCPANELPHASE1': ['p3-sub-lt', 'VRC PANEL PHASE 1'],
+  'VRCPANELPHASE2': ['p3-sub-lt', 'VRC PANEL PHASE 2'],
+  'VRCPANEL': ['p3-sub-lt', 'VRC PANEL'],
+  'CONVEYORPANELPHASE1': ['p3-sub-lt', 'CONVEYOR PANEL PHASE 1'],
+  'CONVEYORPANELPHASE2': ['p3-sub-lt', 'CONVEYOR PANEL PHASE 2'],
+  'CONVEYORPANEL': ['p3-sub-lt', 'CONVEYOR PANEL'],
+  'UTILITYDB1': ['p3-sub-lt', 'UTILITY DB PANEL PHASE 2'],
+  'SOLAR1': ['p3-sub-lt', 'SOLAR 1'],
+  'SOLAR2': ['p3-sub-lt', 'SOLAR 2']
+};
+
+var headerRowIndex = -1;
+var dateColumns = [];
+
+for(var r = 0; r < Math.min(rows.length, 12); r++){
+  var row = rows[r] || [];
+  if(normalizeHeader(row[1]) !== 'METERPANEL') continue;
+
+  var foundDates = [];
+  for(var c = 2; c < row.length; c++){
+    var date = excelDateToIso(row[c]);
+    if(date){
+      foundDates.push({ index: c, date: date });
+    }
+  }
+
+  if(foundDates.length){
+    headerRowIndex = r;
+    dateColumns = foundDates;
+    break;
+  }
+}
+
+if(headerRowIndex === -1){
+  throw new Error('Meter / Panel மற்றும் தேதி தலைப்புகள் உள்ள வரி கிடைக்கவில்லை.');
+}
+
 var records = [];
 var fileKeys = new Set();
+var ignoredMeters = new Set();
 
-rows.slice(headerRowIndex + 1).forEach(function(row, index){
-  if(!row || row.every(function(value){ return value == null || String(value).trim() === ''; })){
+rows.slice(headerRowIndex + 1).forEach(function(row){
+  if(!row) return;
+
+  var meterName = normalizeHeader(row[1]);
+  if(!meterName) return;
+
+  var mapped = meterMap[meterName];
+  var hasReading = dateColumns.some(function(column){
+    return row[column.index] != null && String(row[column.index]).trim() !== '';
+  });
+  if(!hasReading) return;
+
+  if(!mapped){
+    ignoredMeters.add(String(row[1]).trim());
     return;
   }
 
-  var date = excelDateToIso(row[dateColumnIndex]);
-  if(!date) return;
-
-  if(!/^2026-11-(0[1-9]|[12][0-9]|30)$/.test(date)){
-    throw new Error('நவம்பர் 2026 தேதிகள் மட்டுமே அனுமதி. Excel row ' + (headerRowIndex + index + 2) + ' சரிபார்க்கவும்.');
-  }
-
-  meterColumns.forEach(function(column){
+  dateColumns.forEach(function(column){
     var rawValue = row[column.index];
     if(rawValue == null || String(rawValue).trim() === '') return;
 
-    var reading = Number(String(rawValue).replace(/,/g, '').trim());
-    if(!Number.isFinite(reading) || reading < 0){
-      throw new Error('Excel row ' + (headerRowIndex + index + 2) + ' இல் தவறான meter value உள்ளது.');
+    if(!/^2026-12-0[1-7]$/.test(column.date)){
+      throw new Error('இந்த Excel import-க்கு 01–07 டிசம்பர் 2026 தேதிகள் மட்டுமே அனுமதி.');
     }
 
-    var key = [date, column.roomId, column.equipment, 'C'].join('|');
+    var reading = Number(String(rawValue).replace(/,/g, '').trim());
+    if(!Number.isFinite(reading) || reading < 0){
+      throw new Error('தவறான meter value உள்ளது: ' + row[1] + ' / ' + column.date);
+    }
+
+    var key = [column.date, mapped[0], mapped[1], 'C'].join('|');
     if(fileKeys.has(key)){
-      throw new Error('Excel-ல் duplicate meter row உள்ளது: ' + column.equipment + ' / ' + date);
+      throw new Error('Excel-ல் duplicate reading உள்ளது: ' + row[1] + ' / ' + column.date);
     }
     fileKeys.add(key);
 
     records.push({
-      date: date,
-      roomId: column.roomId,
-      equipment: column.equipment,
+      date: column.date,
+      roomId: mapped[0],
+      equipment: mapped[1],
       reading: reading,
       shift: 'C',
-      updatedAt: date + ' 22:00:00 IST'
+      updatedAt: column.date + ' 22:00:00 IST'
     });
   });
 });
 
 if(!records.length){
-  throw new Error('Excel-ல் import செய்யக்கூடிய meter readings கிடைக்கவில்லை.');
-}
-if(!records.some(function(row){ return row.roomId === 'main-lt'; }) ||
-   !records.some(function(row){ return row.roomId === 'p3-sub-lt'; })){
-  throw new Error('Main LT மற்றும் P3 Sub LT readings இரண்டும் Excel-ல் இருக்கிறதா சரிபார்க்கவும்.');
+  throw new Error('Excel-ல் import செய்யக்கூடிய readings கிடைக்கவில்லை.');
 }
 
         meterCloudReadingsPromise = null;
@@ -5974,7 +5974,7 @@ if(!records.some(function(row){ return row.roomId === 'main-lt'; }) ||
           throw new Error('Cloud readings ஏற்றப்படவில்லை.');
         }
 
-        var roomIds = ['main-lt','p3-sub-lt'];
+        var roomIds = ['main-lt','p3-sub-lt','ups-reading'];
         roomIds.forEach(function(roomId){
           dataByRoom[roomId] = cloudRows.filter(function(row){
             return row.roomId === roomId;
@@ -5988,7 +5988,7 @@ if(!records.some(function(row){ return row.roomId === 'main-lt'; }) ||
           });
         });
 
-        var pending = {'main-lt':[], 'p3-sub-lt':[]};
+        var pending = {'main-lt':[], 'p3-sub-lt':[], 'ups-reading':[]};
         var skipped = 0;
         records.forEach(function(row){
           var key = [row.date, row.roomId, row.equipment, row.shift].join('|');
