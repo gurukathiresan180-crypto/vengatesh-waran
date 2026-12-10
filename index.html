@@ -9800,5 +9800,103 @@ html.is-authed #dashboardPage {
 </style>
 <!-- RAJDHANI TEXT STYLE END -->
 <style>
+  <style>
+/* NAVY + TEAL DASHBOARD THEME */
+#dashboardPage {
+  --theme-navy: #12304A;
+  --theme-teal: #14B8A6;
+  --theme-blue: #2563EB;
+  --theme-amber: #F59E0B;
+  --theme-page: #F4F8FB;
+  --theme-white: #FFFFFF;
+  --theme-text: #1F2937;
+  --theme-muted: #64748B;
+  --theme-border: #DCE7EE;
+}
+
+#dashboardPage .app-shell,
+#dashboardPage .main-content,
+#dashboardPage .layout {
+  background: var(--theme-page) !important;
+  color: var(--theme-text) !important;
+}
+
+#dashboardPage .side-nav {
+  background: var(--theme-navy) !important;
+  color: #FFFFFF !important;
+  border-color: #1E4763 !important;
+}
+
+#dashboardPage .side-nav-brand span,
+#dashboardPage .profile-name {
+  color: #FFFFFF !important;
+}
+
+#dashboardPage .side-nav-label,
+#dashboardPage .profile-role {
+  color: #B9D7E5 !important;
+}
+
+#dashboardPage .profile-card {
+  background: #1E4763 !important;
+  border-color: #315A73 !important;
+}
+
+#dashboardPage .profile-avatar,
+#dashboardPage .side-nav .active {
+  background: var(--theme-teal) !important;
+  color: #FFFFFF !important;
+}
+
+#dashboardPage .side-nav-bottom {
+  border-color: #315A73 !important;
+}
+
+#dashboardPage .top,
+#dashboardPage .ov-card,
+#dashboardPage .panel,
+#dashboardPage .quick-entry-panel,
+#dashboardPage .log-panel,
+#dashboardPage .overview-panel,
+#dashboardPage .results-panel {
+  background: var(--theme-white) !important;
+  color: var(--theme-text) !important;
+  border-color: var(--theme-border) !important;
+}
+
+#dashboardPage .top {
+  border-left: 4px solid var(--theme-teal) !important;
+}
+
+#dashboardPage .dial,
+#dashboardPage .side-nav-brand .mini-dial {
+  border-color: var(--theme-teal) !important;
+}
+
+#dashboardPage .ov-kpi::after {
+  background: var(--theme-teal) !important;
+  box-shadow: none !important;
+}
+
+#dashboardPage input,
+#dashboardPage select,
+#dashboardPage textarea {
+  background: #FFFFFF !important;
+  color: var(--theme-text) !important;
+  border-color: var(--theme-border) !important;
+}
+
+#dashboardPage input:focus,
+#dashboardPage select:focus,
+#dashboardPage textarea:focus {
+  border-color: var(--theme-teal) !important;
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.14) !important;
+}
+
+#dashboardPage .scada-bar-fill {
+  background: var(--theme-teal) !important;
+  box-shadow: none !important;
+}
+</style>
 </body>
 </html>
